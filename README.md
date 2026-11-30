@@ -32,8 +32,8 @@ Project3/
 │   └── utils.h
 ├── build_db
 ├── engine.js
-├── similarity_search.html
-├── similarity_search_viewer.js
+├── index.html
+├── similarity_search.js
 ├── README.md
 └── Proposal.pdf
 ```
@@ -94,7 +94,7 @@ python3 -m http.server 8000
 
 Open the application in your browser:
 
-<http://localhost:8000/similarity_search.html>
+<http://localhost:8000/index.html>
 
 Keep the terminal running while using the application. To stop the
 server, press `Ctrl+C`.
@@ -104,13 +104,13 @@ server, press `Ctrl+C`.
 The standalone C++ program can be compiled separately:
 
 ``` bash
-g++ -std=c++14 -Isrc src/main.cpp -o project3.out
+g++ -std=c++14 -Isrc src/main.cpp -o parser.out
 ```
 
 Run it and provide the input through standard input:
 
 ``` bash
-./project3.out << 'EOF'
+./parser.out << 'EOF'
 2
 C=C(\C)CCC=C(C)C
 (C(=O)O)CCC(=O)N1C
