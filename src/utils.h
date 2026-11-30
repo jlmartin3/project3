@@ -10,6 +10,9 @@
 #include <map>
 #include <iomanip>
 
+#include <cmath>
+#include <cstdint>
+
 
 
 // 1. Finds the matching closing parenthesis using depth tracking
@@ -238,7 +241,122 @@ void PrintAdjacencyMatrix(const std::map<int, std::string>& NodesMap,
     }
 }
 
+// 64-bit FNV-1a hash for deterministic cross-platform feature hashing
+inline uint64_t fnv1aHash64(const std::string& data) {
+    uint64_t hash = 14695981039346656037ULL;
+    for (unsigned char c : data) {
+        hash ^= static_cast<uint64_t>(c);
+        hash *= 1099511628211ULL;
+    }
+    return hash;
+}
 
+inline void normalizeL2(std::vector<float>& vec) {
+    double norm_sq = 0.0;
+    for (float val : vec) {
+        norm_sq += static_cast<double>(val) * static_cast<double>(val);
+    }
+    if (norm_sq <= 0.0) {
+        return;
+    }
+    float inv_norm = static_cast<float>(1.0 / std::sqrt(norm_sq));
+    for (float& val : vec) {
+        val *= inv_norm;
+    }
+}
+
+// 3-iteration Weisfeiler-Lehman subtree feature hashing on 1-indexed NodesMap + adjMatrix
+inline std::vector<float> ComputeWLFeatureVector(
+    const std::map<int, std::string>& NodesMap,
+    const std::vector<std::vector<int>>& adjMatrix,
+    size_t dim = 128,
+    bool l2_normalize = true) {
+
+    const int num_iterations = 3;
+    std::vector<float> vec(dim == 0 ? 1 : dim, 0.0f);
+    const size_t effective_dim = vec.size();
+
+    int n = static_cast<int>(NodesMap.size());
+    if (n <= 0 || adjMatrix.size() < static_cast<size_t>(n + 1)) {
+        return vec;
+    }
+
+    // Iteration 0: initial element labels + hop-0 feature counts
+    std::vector<std::string> labels(n + 1, "");
+    for (int u = 1; u <= n; ++u) {
+        auto it = NodesMap.find(u);
+        std::string base_label = (it != NodesMap.end()) ? it->second : "C";
+        labels[u] = base_label;
+
+        std::string feat_key = "h0:" + base_label;
+        size_t bucket = static_cast<size_t>(fnv1aHash64(feat_key) % effective_dim);
+        vec[bucket] += 1.0f;
+    }
+
+    // Iterations 1..3: aggregate multiset of (bond_order, neighbor_label) around each node
+    for (int iter = 1; iter <= num_iterations; ++iter) {
+        std::vector<std::string> next_labels(n + 1, "");
+
+        for (int u = 1; u <= n; ++u) {
+            std::vector<std::string> neighbors;
+            if (static_cast<size_t>(u) < adjMatrix.size()) {
+                for (int v = 1; v <= n; ++v) {
+                    if (u == v || static_cast<size_t>(v) >= adjMatrix[u].size()) {
+                        continue;
+                    }
+                    int bond_order = adjMatrix[u][v];
+                    if (bond_order > 0) {
+                        neighbors.push_back(std::to_string(bond_order) + ":" + labels[v]);
+                    }
+                }
+            }
+
+            std::sort(neighbors.begin(), neighbors.end());
+
+            std::string signature = "h" + std::to_string(iter) + "|" + labels[u] + "|[";
+            for (size_t idx = 0; idx < neighbors.size(); ++idx) {
+                if (idx > 0) {
+                    signature += ",";
+                }
+                signature += neighbors[idx];
+            }
+            signature += "]";
+
+            uint64_t h = fnv1aHash64(signature);
+            next_labels[u] = std::to_string(h);
+
+            size_t bucket = static_cast<size_t>(h % effective_dim);
+            vec[bucket] += 1.0f;
+        }
+
+        labels.swap(next_labels);
+    }
+
+    if (l2_normalize) {
+        normalizeL2(vec);
+    }
+    return vec;
+}
+
+inline double CosineSimilarity(const std::vector<float>& a, const std::vector<float>& b) {
+    if (a.size() != b.size() || a.empty()) {
+        return 0.0;
+    }
+    double dot = 0.0;
+    double norm_a = 0.0;
+    double norm_b = 0.0;
+    for (size_t i = 0; i < a.size(); ++i) {
+        double x = static_cast<double>(a[i]);
+        double y = static_cast<double>(b[i]);
+        dot += x * y;
+        norm_a += x * x;
+        norm_b += y * y;
+    }
+    if (norm_a <= 0.0 || norm_b <= 0.0) {
+        return 0.0;
+    }
+    return dot / (std::sqrt(norm_a) * std::sqrt(norm_b));
+}
 
 
 

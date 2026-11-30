@@ -1,45 +1,57 @@
-
 #include "utils.h"
+#include <iomanip>
 #include <iostream>
-#include <string>
-#include <sstream>
-#include <iostream>
-#include <string>
-#include <sstream>
-#include <vector>
 #include <map>
+#include <string>
+#include <vector>
 
-/* 
-	James Martin
-	UFID: 6121-1142
-	11/2/2026
-	COP3530
- 
-    Project 2: Simplified PageRank
-    
-    Description: A basic implimentation of Google's original PageRank Algorithim 
-    using an adjacency list
+/*
+    James Martin
+    11/2/2026
+    COP3530
+
+    Project 3: SMILES Similarity
 */
- 
+
+struct ParsedMolecule {
+    int index;
+    std::string smiles;
+    std::vector<float> wl_vector;
+};
+
+static void PrintWLVector(const std::vector<float>& vec) {
+    std::cout << "[";
+    for (size_t i = 0; i < vec.size(); ++i) {
+        if (i > 0) {
+            std::cout << ", ";
+        }
+        std::cout << std::fixed << std::setprecision(4) << vec[i];
+    }
+    std::cout << "]\n";
+}
+
 int main() {
+    const size_t wl_dim = 32;
 
     std::string smiles;
-    int no_of_lines;
+    int no_of_lines = 0;
 
-    std::cin >> no_of_lines; 
+    if (!(std::cin >> no_of_lines) || no_of_lines < 0) {
+        return 0;
+    }
 
-    for(int i = 0;i < no_of_lines; i++){
+    std::vector<ParsedMolecule> molecules;
+    molecules.reserve(static_cast<size_t>(no_of_lines));
 
-        
+    for (int i = 0; i < no_of_lines; ++i) {
+        if (!(std::cin >> smiles)) {
+            break;
+        }
 
+        std::cout << "---------------------------------------------------------------------\n";
+        std::cout << "Input: " << i << "\n";
+        std::cout << "SMILES string: " << smiles << "\n";
 
-        std::cin >> smiles ;
-        std::cout << "---------------------------------------------------------------------" << std::endl;
-
-        std::cout << "Input: " << i << std::endl ;
-        std::cout << "SMILES string: " << smiles << std::endl;
-    
-        //std::string smiles = "O=C(O)[C@H]1CCCNC1"; // Benzene ring example
         std::map<int, std::string> NodesMap;
         std::vector<std::pair<int, int>> Edges;
         std::map<int, int> ringOpenMap;
@@ -48,8 +60,8 @@ int main() {
         ExtractEdges(smiles, NodesMap, Edges, startIndex, ringOpenMap);
 
         std::cout << "Nodes:\n";
-        for (size_t i = 1; i <= NodesMap.size(); i++) {
-            std::cout << i << ": " << NodesMap[i] << "\n";
+        for (size_t node_id = 1; node_id <= NodesMap.size(); ++node_id) {
+            std::cout << node_id << ": " << NodesMap[static_cast<int>(node_id)] << "\n";
         }
 
         std::cout << "\nEdges:\n";
@@ -62,15 +74,26 @@ int main() {
         std::cout << "\nAdjacency Matrix:\n";
         PrintAdjacencyMatrix(NodesMap, TestMatrix);
 
+        std::vector<float> wl_vec = ComputeWLFeatureVector(NodesMap, TestMatrix, wl_dim, true);
+        std::cout << "\nWL Vector (dim=" << wl_dim << ", 3 hops):\n";
+        PrintWLVector(wl_vec);
 
-
+        molecules.push_back({i, smiles, std::move(wl_vec)});
     }
 
-    
-
+    if (molecules.size() >= 2) {
+        std::cout << "---------------------------------------------------------------------\n";
+        std::cout << "Pairwise Cosine Similarities:\n";
+        for (size_t i = 0; i < molecules.size(); ++i) {
+            for (size_t j = i + 1; j < molecules.size(); ++j) {
+                double sim = CosineSimilarity(molecules[i].wl_vector, molecules[j].wl_vector);
+                std::cout << "Input " << molecules[i].index << " (" << molecules[i].smiles << ")"
+                          << " <-> Input " << molecules[j].index << " (" << molecules[j].smiles << ")"
+                          << ": " << std::fixed << std::setprecision(4) << sim << "\n";
+            }
+        }
+    }
 
     return 0;
-
-    
 }
 

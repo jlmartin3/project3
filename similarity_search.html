@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SMILES Similarity Search (WL &amp; Summary)</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 100%;
+      margin: 12px auto;
+      padding: 0 18px;
+      color: #0f172a;
+      background: #f8fafc;
+    }
+    h2 {
+      margin: 0 0 8px;
+      font-size: 1.25rem;
+    }
+    .search-bar {
+      display: flex;
+      gap: 8px;
+      margin: 0 0 6px;
+      flex-wrap: wrap;
+    }
+    input[type="text"] {
+      flex: 1;
+      min-width: 240px;
+      padding: 7px 10px;
+      font-family: monospace;
+      font-size: 0.9rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #fff;
+    }
+    select {
+      padding: 7px 10px;
+      font-size: 0.86rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #fff;
+      color: #0f172a;
+    }
+    button {
+      padding: 7px 14px;
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: #1d4ed8; }
+    button:disabled {
+      background: #94a3b8;
+      cursor: not-allowed;
+    }
+    #status {
+      font-size: 0.82rem;
+      color: #475569;
+      margin-bottom: 10px;
+    }
+    .main-layout {
+      display: grid;
+      grid-template-columns: minmax(380px, 455px) 1fr;
+      gap: 12px;
+      align-items: start;
+    }
+    .results-column,
+    .right-column {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+    .viewers-grid,
+    .diagrams-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      align-items: start;
+    }
+    @media (max-width: 1020px) {
+      .main-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+    @media (max-width: 760px) {
+      .viewers-grid,
+      .diagrams-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .viewer-card,
+    .coconut-card,
+    .results-panel,
+    .about-box {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 10px 12px;
+      min-width: 0;
+    }
+    .about-box h3 {
+      margin: 0 0 6px;
+      font-size: 0.92rem;
+      color: #0f172a;
+    }
+    .about-box p {
+      margin: 0 0 8px;
+      font-size: 0.8rem;
+      line-height: 1.45;
+      color: #334155;
+      white-space: pre-line;
+    }
+    .about-box p:last-child {
+      margin-bottom: 0;
+      font-size: 0.78rem;
+      color: #475569;
+      font-weight: 500;
+    }
+    .viewer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 4px;
+      font-size: 0.92rem;
+      flex-wrap: wrap;
+    }
+    .smiles-caption {
+      font-family: monospace;
+      font-size: 0.76rem;
+      color: #334155;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 6px;
+      min-height: 1.1em;
+    }
+    canvas {
+      width: 100%;
+      height: 380px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #fff;
+      display: block;
+    }
+    .coconut-card {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .coconut-subrow {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      min-height: 24px;
+    }
+    .coconut-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: #0f172a;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .coconut-meta {
+      font-size: 0.75rem;
+      color: #475569;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .coconut-diagram-box {
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #fff;
+      padding: 4px;
+      height: 220px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      overflow: hidden;
+    }
+    .coconut-diagram-box svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .coconut-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 10px;
+      background: #0f172a;
+      color: #fff;
+      text-decoration: none;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .coconut-link:hover {
+      background: #1e293b;
+    }
+    .coconut-link.disabled {
+      background: #94a3b8;
+      pointer-events: none;
+    }
+    .results-panel {
+      display: flex;
+      flex-direction: column;
+    }
+    .results-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.92rem;
+    }
+    .pager {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pager button {
+      padding: 4px 10px;
+      font-size: 0.78rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 0.78rem;
+      table-layout: fixed;
+    }
+    th, td {
+      text-align: left;
+      padding: 5px 6px;
+      border-bottom: 1px solid #e2e8f0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    th:nth-child(1), td:nth-child(1) { width: 42px; }
+    th:nth-child(2), td:nth-child(2) { width: 104px; }
+    th:nth-child(3), td:nth-child(3) { width: 96px; }
+    th {
+      background: #f1f5f9;
+      color: #334155;
+    }
+    tr.match-row {
+      cursor: pointer;
+    }
+    tr.match-row:hover {
+      background: #eff6ff;
+    }
+    tr.match-row.selected {
+      background: #dbeafe;
+      font-weight: 600;
+    }
+    .mono {
+      font-family: monospace;
+      font-size: 0.75rem;
+    }
+  </style>
+</head>
+<body>
+  <h2>SMILES Similarity Search</h2>
+
+  <div class="search-bar">
+    <input
+      id="queryInput"
+      type="text"
+      value="CC(=O)NCCC1=CNc2c1cc(OC)cc2"
+      placeholder="Enter a query SMILES string..."
+    />
+    <select id="metricSelect" aria-label="Similarity Metric">
+      <option value="summary" selected>Summary Feature Distance (lower = closer)</option>
+      <option value="wl">WL Subtree Cosine Similarity (higher = closer)</option>
+    </select>
+    <button id="searchBtn" type="button" disabled>Loading Dataset...</button>
+  </div>
+  <div id="status">Loading COCONUT Database...</div>
+
+  <div class="main-layout">
+    <div class="results-column">
+      <div class="results-panel">
+        <div class="results-header">
+          <strong>Top 100 Matches</strong>
+          <div class="pager">
+            <button id="prevPageBtn" type="button" disabled>&larr; Prev</button>
+            <span id="pageIndicator" class="mono">0–0</span>
+            <button id="nextPageBtn" type="button" disabled>&rarr; Next</button>
+          </div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Rank</th>
+              <th>ID</th>
+              <th id="scoreHeader">Euclidean Dist.</th>
+              <th>SMILES</th>
+            </tr>
+          </thead>
+          <tbody id="resultsBody">
+            <tr><td colspan="4">Waiting for dataset load...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <aside class="about-box" aria-label="About Natural Compound Search">
+        <h3>About</h3>
+        <p>Natural Compound Search converts a SMILES molecule into a graph and compares it against the COCONUT natural compound library using two algorithms: Graph Summary Feature Vectors (Euclidean distance over structural metrics like node/edge counts, clustering, and centrality) and the Weisfeiler-Lehman (WL) Graph Kernel (iterative neighborhood relabeling and label-count vector comparison). Built in C++ and JavaScript to rank top matches and benchmark algorithm runtime for cheminformatics and drug discovery.</p>
+        <p>Project for UF Data Structures COP 3530 by Tracy Yin and James Martin</p>
+      </aside>
+    </div>
+
+    <div class="right-column">
+      <div class="viewers-grid">
+        <div class="viewer-card">
+          <div class="viewer-header">
+            <strong>Input SMILES Graph</strong>
+            <span id="inputGraphMeta" class="mono"></span>
+          </div>
+          <div id="inputSmilesCaption" class="smiles-caption"></div>
+          <canvas id="inputCanvas" width="540" height="330"></canvas>
+        </div>
+
+        <div class="viewer-card">
+          <div class="viewer-header">
+            <strong>Selected Match Graph</strong>
+            <span id="selectedGraphMeta" class="mono"></span>
+          </div>
+          <div id="selectedSmilesCaption" class="smiles-caption">Click any row in Matches to inspect.</div>
+          <canvas id="selectedCanvas" width="540" height="330"></canvas>
+        </div>
+      </div>
+
+      <div class="diagrams-grid">
+        <div class="coconut-card" id="inputDiagramCard">
+          <div class="viewer-header">
+            <strong>Input Structure Diagram</strong>
+            <span id="inputDiagramStatus" class="mono">Query</span>
+          </div>
+          <div class="coconut-subrow">
+            <span id="inputDiagramTitle" class="coconut-title">Query SMILES</span>
+          </div>
+          <div class="coconut-diagram-box">
+            <svg id="inputStructureSvg" viewBox="0 0 240 120" aria-label="Input chemical structure diagram"></svg>
+            <span id="inputDiagramFallback" class="coconut-meta" style="display: none;">Structure diagram appears here</span>
+          </div>
+        </div>
+
+        <div class="coconut-card" id="coconutCard">
+          <div class="viewer-header">
+            <strong>Selected Match Structure</strong>
+            <span id="coconutIdBadge" class="mono">—</span>
+          </div>
+          <div class="coconut-subrow">
+            <span id="coconutCompoundName" class="coconut-title">No match selected</span>
+            <a
+              id="coconutPageLink"
+              class="coconut-link disabled"
+              href="https://coconut.naturalproducts.net/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              COCONUT &rarr;
+            </a>
+          </div>
+          <div id="coconutStatus" class="coconut-meta" style="display: none;"></div>
+          <div class="coconut-diagram-box">
+            <svg id="coconutStructureSvg" viewBox="0 0 240 120" aria-label="Selected match chemical structure diagram"></svg>
+            <span id="coconutDiagramFallback" class="coconut-meta" style="display: none;">Structure diagram appears here</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import SmilesDrawer from "https://esm.sh/smiles-drawer@2.4.1";
+    import {
+      loadCoconutDataset,
+      runSimilaritySearch,
+      renderSmilesIntoViewer,
+      SmilesGraphViewer,
+    } from "./similarity_search_viewer.js";
+
+    const queryInput = document.getElementById("queryInput");
+    const metricSelect = document.getElementById("metricSelect");
+    const searchBtn = document.getElementById("searchBtn");
+    const statusEl = document.getElementById("status");
+    const scoreHeader = document.getElementById("scoreHeader");
+    const resultsBody = document.getElementById("resultsBody");
+
+    const inputCanvas = document.getElementById("inputCanvas");
+    const selectedCanvas = document.getElementById("selectedCanvas");
+    const inputMetaEl = document.getElementById("inputGraphMeta");
+    const selectedMetaEl = document.getElementById("selectedGraphMeta");
+    const inputCaptionEl = document.getElementById("inputSmilesCaption");
+    const selectedCaptionEl = document.getElementById("selectedSmilesCaption");
+
+    const inputViewer = new SmilesGraphViewer(inputCanvas);
+    const selectedViewer = new SmilesGraphViewer(selectedCanvas);
+
+    const pageSize = 15;
+    let dataset = null;
+    let allMatches = [];
+    let currentPage = 0;
+    let currentUseWL = false;
+    let selectedMatchId = null;
+
+    const prevPageBtn = document.getElementById("prevPageBtn");
+    const nextPageBtn = document.getElementById("nextPageBtn");
+    const pageIndicator = document.getElementById("pageIndicator");
+
+    const inputDiagramTitle = document.getElementById("inputDiagramTitle");
+    const inputDiagramStatus = document.getElementById("inputDiagramStatus");
+    const inputStructureSvg = document.getElementById("inputStructureSvg");
+    const inputDiagramFallback = document.getElementById("inputDiagramFallback");
+
+    const coconutIdBadge = document.getElementById("coconutIdBadge");
+    const coconutCompoundName = document.getElementById("coconutCompoundName");
+    const coconutStatus = document.getElementById("coconutStatus");
+    const coconutStructureSvg = document.getElementById("coconutStructureSvg");
+    const coconutDiagramFallback = document.getElementById("coconutDiagramFallback");
+    const coconutPageLink = document.getElementById("coconutPageLink");
+
+    const structureDrawer = new SmilesDrawer.SvgDrawer({
+      width: 240,
+      height: 120,
+      bondLength: 17,
+      bondThickness: 1.2,
+      fontSizeLarge: 7,
+      fontSizeSmall: 5,
+      padding: 6,
+    });
+
+    function renderLocalStructure(smiles, svgEl, fallbackEl) {
+      fallbackEl.style.display = "none";
+      svgEl.style.display = "block";
+      svgEl.innerHTML = "";
+
+      if (!smiles || !smiles.trim()) {
+        svgEl.style.display = "none";
+        fallbackEl.style.display = "block";
+        fallbackEl.textContent = "No SMILES string available.";
+        return false;
+      }
+
+      try {
+        SmilesDrawer.parse(
+          smiles.trim(),
+          (tree) => {
+            structureDrawer.draw(tree, svgEl, "light");
+          },
+          () => {
+            svgEl.style.display = "none";
+            fallbackEl.style.display = "block";
+            fallbackEl.textContent = "Unable to parse SMILES for 2D structure.";
+          }
+        );
+        return true;
+      } catch {
+        svgEl.style.display = "none";
+        fallbackEl.style.display = "block";
+        fallbackEl.textContent = "Error rendering 2D structure.";
+        return false;
+      }
+    }
+
+    function updateInputDiagram(smiles) {
+      inputDiagramTitle.textContent = smiles ? smiles : "Query SMILES";
+      const rendered = renderLocalStructure(smiles, inputStructureSvg, inputDiagramFallback);
+      inputDiagramStatus.textContent = rendered ? "Query · 2D" : "Query";
+    }
+
+    function updateCoconutPanel(match) {
+      const cnpId = (match.id || "").trim();
+      const pageUrl = `https://coconut.naturalproducts.net/compounds/${encodeURIComponent(cnpId)}`;
+
+      coconutIdBadge.textContent = cnpId || "—";
+      coconutCompoundName.textContent = cnpId || "Unknown Compound";
+      coconutPageLink.href = cnpId ? pageUrl : "https://coconut.naturalproducts.net/";
+      coconutPageLink.classList.toggle("disabled", !cnpId);
+
+      const rendered = renderLocalStructure(match.smiles, coconutStructureSvg, coconutDiagramFallback);
+      coconutStatus.textContent = rendered
+        ? "Rendered locally from match SMILES."
+        : "Structure unavailable.";
+    }
+
+    function selectMatch(match, rowEl, useWL) {
+      selectedMatchId = match.id;
+      document.querySelectorAll("tr.match-row.selected").forEach((r) => {
+        r.classList.remove("selected");
+      });
+      if (rowEl) rowEl.classList.add("selected");
+
+      selectedCaptionEl.textContent = `${match.smiles}`;
+      const { nodeCount, edgeCount } = renderSmilesIntoViewer(selectedViewer, match.smiles);
+      const metricLabel = useWL ? "Cosine" : "Dist";
+      selectedMetaEl.textContent = `${metricLabel}: ${match.score.toFixed(4)} · N:${nodeCount} B:${edgeCount}`;
+
+      updateCoconutPanel(match);
+    }
+
+    function renderPage() {
+      resultsBody.innerHTML = "";
+
+      if (allMatches.length === 0) {
+        resultsBody.innerHTML = '<tr><td colspan="4">No matches found.</td></tr>';
+        pageIndicator.textContent = "0–0";
+        prevPageBtn.disabled = true;
+        nextPageBtn.disabled = true;
+        return;
+      }
+
+      const maxPage = Math.max(0, Math.ceil(allMatches.length / pageSize) - 1);
+      currentPage = Math.max(0, Math.min(currentPage, maxPage));
+
+      const start = currentPage * pageSize;
+      const end = Math.min(start + pageSize, allMatches.length);
+      const slice = allMatches.slice(start, end);
+
+      slice.forEach((match) => {
+        const tr = document.createElement("tr");
+        tr.className = "match-row";
+        if (match.id === selectedMatchId) {
+          tr.classList.add("selected");
+        }
+        tr.innerHTML = `
+          <td>#${match.rank}</td>
+          <td class="mono" title="${match.id}">${match.id}</td>
+          <td class="mono">${match.score.toFixed(6)}</td>
+          <td class="mono" title="${match.smiles}">${match.smiles}</td>
+        `;
+        tr.addEventListener("click", () => selectMatch(match, tr, currentUseWL));
+        resultsBody.appendChild(tr);
+      });
+
+      pageIndicator.textContent = `${start + 1}–${end}`;
+      prevPageBtn.disabled = currentPage === 0;
+      nextPageBtn.disabled = end >= allMatches.length;
+    }
+
+    function runSearch() {
+      if (!dataset) return;
+      const smiles = queryInput.value.trim();
+      if (!smiles) return;
+
+      const useWL = metricSelect.value === "wl";
+      scoreHeader.textContent = useWL ? "Cosine Score" : "Euclidean Dist.";
+
+      inputCaptionEl.textContent = smiles;
+      const { nodeCount, edgeCount } = renderSmilesIntoViewer(inputViewer, smiles);
+      inputMetaEl.textContent = `N:${nodeCount} B:${edgeCount}`;
+      updateInputDiagram(smiles);
+
+      const { matches } = runSimilaritySearch(smiles, dataset.entries, {
+        useWL,
+        topK: 100,
+        iterations: 3,
+      });
+
+      currentUseWL = useWL;
+      allMatches = matches;
+      currentPage = 0;
+      selectedMatchId = matches[0]?.id ?? null;
+      renderPage();
+
+      if (allMatches.length > 0) {
+        const firstRow = resultsBody.querySelector("tr.match-row");
+        selectMatch(allMatches[0], firstRow, useWL);
+      }
+
+      const modeText = useWL ? "WL subtree cosine similarity" : "summary feature Euclidean distance";
+      statusEl.textContent = `Searched ${dataset.entries.length.toLocaleString()} molecules using ${modeText}.`;
+    }
+
+    searchBtn.addEventListener("click", runSearch);
+    metricSelect.addEventListener("change", runSearch);
+    prevPageBtn.addEventListener("click", () => {
+      if (currentPage > 0) {
+        currentPage--;
+        renderPage();
+      }
+    });
+    nextPageBtn.addEventListener("click", () => {
+      if ((currentPage + 1) * pageSize < allMatches.length) {
+        currentPage++;
+        renderPage();
+      }
+    });
+    queryInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") runSearch();
+    });
+
+    (async () => {
+      try {
+        dataset = await loadCoconutDataset("data/coconut_db.jsonl", ({ rowsLoaded, bytesRead }) => {
+          const mb = (bytesRead / (1024 * 1024)).toFixed(1);
+          statusEl.textContent = `Loading coconut_db.jsonl... ${rowsLoaded.toLocaleString()} rows (${mb} MB read)`;
+        });
+        searchBtn.disabled = false;
+        searchBtn.textContent = "Search Top 100";
+        statusEl.textContent = `Loaded ${dataset.entries.length.toLocaleString()} molecules. Ready to search.`;
+        runSearch();
+      } catch (err) {
+        statusEl.textContent = `Error loading dataset: ${err.message}`;
+      }
+    })();
+  </script>
+</body>
+</html>
